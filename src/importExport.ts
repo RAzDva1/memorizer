@@ -184,8 +184,9 @@ export const applyImport = async (preview: ImportPreview, mode: ImportMode): Pro
   }
 
   await Promise.all(
-    bundle.cards.map((item) =>
+    bundle.cards.map((item, index) =>
       db.saveCard({
+        order: index + 1,
         id: mode === 'copy' ? uid('card') : item.id ?? uid('card'),
         deckId: targetDeckId,
         questionText: item.questionText ?? '',

@@ -728,7 +728,7 @@ const StudyView = ({
   refresh: () => void;
 }) => {
   const [queue, setQueue] = useState(() =>
-    (mode === 'all' ? cards : cards.filter((card) => isDue(card.srs))).sort((a, b) => a.srs.dueAt.localeCompare(b.srs.dueAt)),
+    mode === 'all' ? [...cards] : cards.filter((card) => isDue(card.srs)).sort((a, b) => a.srs.dueAt.localeCompare(b.srs.dueAt)),
   );
   const [flipped, setFlipped] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
@@ -768,7 +768,7 @@ const StudyView = ({
   };
 
   const restartAll = () => {
-    setQueue([...cards].sort((a, b) => a.srs.dueAt.localeCompare(b.srs.dueAt)));
+    setQueue([...cards]);
     setDoneCount(0);
     setFlipped(false);
     setLast(undefined);
