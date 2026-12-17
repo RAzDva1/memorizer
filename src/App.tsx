@@ -468,33 +468,42 @@ const DeckDetail = ({
   const coverUrl = useMediaUrl(deck.coverImageId);
   const [isCoverOpen, setIsCoverOpen] = useState(false);
 
-  const resetProgress = async () => {
-    if (!confirm(t('resetProgressConfirm'))) return;
-    const timestamp = nowIso();
-    await Promise.all(cards.map((card) => db.saveCard({ ...card, srs: createInitialSrs(), updatedAt: timestamp })));
-    refresh();
-  };
+  type DeckAction = 'shuffle' | 'restore' | 'reset';
+  const [busyAction, setBusyAction] = useState<DeckAction>();
+  const [completedAction, setCompletedAction] = useState<DeckAction>();
+  const [failedAction, setFailedAction] = useState<DeckAction>();
 
-  const [isReordering, setIsReordering] = useState(false);
-  const [orderError, setOrderError] = useState(false);
+  useEffect(() => {
+    if (!completedAction) return;
+    const timeout = window.setTimeout(() => setCompletedAction(undefined), 1600);
+    return () => window.clearTimeout(timeout);
+  }, [completedAction]);
 
-  const reorderCards = async (restore: boolean) => {
-    setIsReordering(true);
-    setOrderError(false);
-    const timestamp = nowIso();
+  const applyDeckAction = async (action: DeckAction) => {
+    if (action === 'reset' && !confirm(t('resetProgressConfirm'))) return;
+    setBusyAction(action);
+    setCompletedAction(undefined);
+    setFailedAction(undefined);
+    const updatedAt = nowIso();
+
     try {
-      const ordered = restore ? cards : shuffle(cards);
-      await db.saveCards(ordered.map((card, index) => ({
-        ...card,
-        order: restore ? englishLessonOrder(card) ?? card.order : card.order,
-        shuffleOrder: restore ? undefined : index + 1,
-        updatedAt: timestamp,
-      })));
+      if (action === 'reset') {
+        await db.saveCards(cards.map((card) => ({ ...card, srs: createInitialSrs(), updatedAt })));
+      } else {
+        const ordered = action === 'shuffle' ? shuffle(cards) : cards;
+        await db.saveCards(ordered.map((card, index) => ({
+          ...card,
+          order: action === 'restore' ? englishLessonOrder(card) ?? card.order : card.order,
+          shuffleOrder: action === 'shuffle' ? index + 1 : undefined,
+          updatedAt,
+        })));
+      }
       refresh();
+      setCompletedAction(action);
     } catch {
-      setOrderError(true);
+      setFailedAction(action);
     } finally {
-      setIsReordering(false);
+      setBusyAction(undefined);
     }
   };
 
@@ -524,14 +533,24 @@ const DeckDetail = ({
       </div>
       <div className="action-row">
         <button className="secondary-button" onClick={() => go({ name: 'cardForm', deckId: deck.id })}><Plus />{t('newCard')}</button>
-        <button className="secondary-button" disabled={isReordering || cards.length < 2} onClick={() => reorderCards(false)}>
-          <Sparkles />{t('shuffleCards')}
+        <button
+          className={`secondary-button ${completedAction === 'shuffle' ? 'action-applied' : ''}`}
+          disabled={!!busyAction || cards.length < 2}
+          onClick={() => applyDeckAction('shuffle')}
+        >
+          {completedAction === 'shuffle' ? <Check /> : <Sparkles />}
+          <span role="status">{t(completedAction === 'shuffle' ? 'cardsShuffled' : 'shuffleCards')}</span>
         </button>
-        <button className="secondary-button full-row" disabled={isReordering || cards.length < 2} onClick={() => reorderCards(true)}>
-          <ListRestart />{t('restoreCardOrder')}
+        <button
+          className={`secondary-button full-row ${completedAction === 'restore' ? 'action-applied' : ''}`}
+          disabled={!!busyAction || cards.length < 2}
+          onClick={() => applyDeckAction('restore')}
+        >
+          {completedAction === 'restore' ? <Check /> : <ListRestart />}
+          <span role="status">{t(completedAction === 'restore' ? 'cardOrderRestored' : 'restoreCardOrder')}</span>
         </button>
       </div>
-      {orderError && <p className="error" role="alert">{t('cardOrderError')}</p>}
+      {failedAction && failedAction !== 'reset' && <p className="error" role="alert">{t('cardOrderError')}</p>}
       <section className="settings-panel">
         <h2>{t('settings')}</h2>
         <Toggle
@@ -550,10 +569,15 @@ const DeckDetail = ({
             refresh();
           }}
         />
-        <button className="danger-button wide" disabled={isReordering} onClick={resetProgress}>
-          <ListRestart />
-          {t('resetProgress')}
+        <button
+          className={`danger-button wide ${completedAction === 'reset' ? 'action-applied' : ''}`}
+          disabled={!!busyAction || !cards.length}
+          onClick={() => applyDeckAction('reset')}
+        >
+          {completedAction === 'reset' ? <Check /> : <ListRestart />}
+          <span role="status">{t(completedAction === 'reset' ? 'progressReset' : 'resetProgress')}</span>
         </button>
+        {failedAction === 'reset' && <p className="error" role="alert">{t('resetProgressError')}</p>}
       </section>
       <div className="list">
         {cards.map((card) => (
