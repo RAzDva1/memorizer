@@ -62,7 +62,15 @@ const byCreatedAt = <T extends { createdAt: string }>(a: T, b: T) => a.createdAt
 const formatTags = (tags: string[]) => tags.join(', ');
 
 const byCardOrder = (a: Card, b: Card) =>
-  (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || byCreatedAt(a, b);
+  (a.shuffleOrder ?? Number.MAX_SAFE_INTEGER) - (b.shuffleOrder ?? Number.MAX_SAFE_INTEGER) ||
+  (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) ||
+  byCreatedAt(a, b);
+
+// These lesson IDs include the source position, so their order can also be recovered after an old shuffle.
+const englishLessonOrder = (card: Card) => {
+  const match = /^card_engsrazy_(?:01-objects|02-cup|03_kitchen)_(\d+)$/.exec(card.id);
+  return match ? Number(match[1]) : undefined;
+};
 
 const byLastOpened = (a: Deck, b: Deck) =>
   (b.lastOpenedAt ?? b.updatedAt ?? b.createdAt).localeCompare(a.lastOpenedAt ?? a.updatedAt ?? a.createdAt) || byCreatedAt(a, b);
@@ -429,10 +437,27 @@ const DeckDetail = ({
     refresh();
   };
 
-  const shuffleCards = async () => {
+  const [isReordering, setIsReordering] = useState(false);
+  const [orderError, setOrderError] = useState(false);
+
+  const reorderCards = async (restore: boolean) => {
+    setIsReordering(true);
+    setOrderError(false);
     const timestamp = nowIso();
-    await Promise.all(shuffle(cards).map((card, index) => db.saveCard({ ...card, order: index + 1, updatedAt: timestamp })));
-    refresh();
+    try {
+      const ordered = restore ? cards : shuffle(cards);
+      await db.saveCards(ordered.map((card, index) => ({
+        ...card,
+        order: restore ? englishLessonOrder(card) ?? card.order : card.order,
+        shuffleOrder: restore ? undefined : index + 1,
+        updatedAt: timestamp,
+      })));
+      refresh();
+    } catch {
+      setOrderError(true);
+    } finally {
+      setIsReordering(false);
+    }
   };
 
   return (
@@ -461,8 +486,14 @@ const DeckDetail = ({
       </div>
       <div className="action-row">
         <button className="secondary-button" onClick={() => go({ name: 'cardForm', deckId: deck.id })}><Plus />{t('newCard')}</button>
-        <button className="secondary-button" onClick={shuffleCards}><Sparkles />{t('shuffleCards')}</button>
+        <button className="secondary-button" disabled={isReordering || cards.length < 2} onClick={() => reorderCards(false)}>
+          <Sparkles />{t('shuffleCards')}
+        </button>
+        <button className="secondary-button full-row" disabled={isReordering || cards.length < 2} onClick={() => reorderCards(true)}>
+          <ListRestart />{t('restoreCardOrder')}
+        </button>
       </div>
+      {orderError && <p className="error" role="alert">{t('cardOrderError')}</p>}
       <section className="settings-panel">
         <h2>{t('settings')}</h2>
         <Toggle
@@ -481,7 +512,7 @@ const DeckDetail = ({
             refresh();
           }}
         />
-        <button className="danger-button wide" onClick={resetProgress}>
+        <button className="danger-button wide" disabled={isReordering} onClick={resetProgress}>
           <ListRestart />
           {t('resetProgress')}
         </button>
@@ -666,6 +697,8 @@ const CardForm = ({
       questionImageId,
       answerText: sanitizeRichText(answerText),
       answerAudioId,
+      order: card?.order,
+      shuffleOrder: card?.shuffleOrder,
       srs: card?.srs ?? createInitialSrs(),
       createdAt: card?.createdAt ?? timestamp,
       updatedAt: timestamp,

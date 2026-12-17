@@ -352,6 +352,10 @@ button {
   margin-top: 16px;
 }
 
+.action-row > .full-row {
+  grid-column: 1 / -1;
+}
+
 .action-row.compact {
   width: min(100%, 360px);
 }

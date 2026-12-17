@@ -72,16 +72,19 @@ const get = async <T>(storeName: StoreName, id: string): Promise<T | undefined> 
   return requestToPromise<T | undefined>(store.get(id));
 };
 
-const put = async <T>(storeName: StoreName, value: T): Promise<void> => {
+const putAll = async <T>(storeName: StoreName, values: readonly T[]): Promise<void> => {
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(storeName, 'readwrite');
-    transaction.objectStore(storeName).put(value);
+    const store = transaction.objectStore(storeName);
+    values.forEach((value) => store.put(value));
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error);
   });
 };
+
+const put = <T>(storeName: StoreName, value: T) => putAll(storeName, [value]);
 
 const remove = async (storeName: StoreName, id: string): Promise<void> => {
   const database = await openDatabase();
@@ -109,6 +112,7 @@ export const db = {
   getCards: () => all<Card>('cards'),
   getCard: (id: string) => get<Card>('cards', id),
   saveCard: (card: Card) => put('cards', card),
+  saveCards: (cards: Card[]) => putAll('cards', cards),
   deleteCard: (id: string) => remove('cards', id),
   getCardsByDeck: async (deckId: string) => {
     const store = await tx('cards');

@@ -36,6 +36,7 @@ export type Card = {
   answerText: string;
   answerAudioId?: string;
   order?: number;
+  shuffleOrder?: number;
   srs: SrsState;
   createdAt: string;
   updatedAt: string;
