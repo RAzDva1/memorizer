@@ -135,6 +135,44 @@ const useMediaUrl = (id?: string) => {
   return media?.id === id ? media?.url : undefined;
 };
 
+const StudyAudioPrompt = ({ audioId, t }: { audioId: string; t: (key: TranslationKey) => string }) => {
+  const url = useMediaUrl(audioId);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => {
+      if (audio && !audio.paused) audio.pause();
+    };
+  }, []);
+
+  const play = async () => {
+    const audio = audioRef.current;
+    if (!audio || !url) {
+      setError(true);
+      return;
+    }
+    setError(false);
+    try {
+      audio.currentTime = 0;
+      await audio.play();
+    } catch {
+      setError(true);
+    }
+  };
+
+  return (
+    <div className="study-audio-prompt">
+      <button className="primary-button wide" type="button" onClick={play}>
+        <Play aria-hidden="true" />{t('playQuestionAudio')}
+      </button>
+      <audio ref={audioRef} hidden src={url} preload="metadata" />
+      {error && <p className="error" role="status">{t('questionAudioError')}</p>}
+    </div>
+  );
+};
+
 export const App = () => {
   const [screen, setScreen] = useState<Screen>({ name: 'decks' });
   const [settings, setSettings] = useState<AppSettings>({ locale: 'ru' });
@@ -798,7 +836,6 @@ const StudyView = ({
   const lastSwipePointRef = useRef<{ x: number; y: number } | undefined>();
   const current = queue[0];
   const imageUrl = useMediaUrl(current?.questionImageId);
-  const questionAudioUrl = useMediaUrl(current?.questionAudioId);
   const audioUrl = useMediaUrl(current?.answerAudioId);
 
   currentRef.current = current;
@@ -987,20 +1024,13 @@ const StudyView = ({
         </div>
       ) : (
         <>
-          {questionAudioUrl && (
-            <audio
-              key={current.id}
-              className="study-question-audio"
-              controls
-              preload="metadata"
-              aria-label={t('questionAudio')}
-              src={questionAudioUrl}
-            />
+          {current.questionAudioId && (
+            <StudyAudioPrompt key={current.id} audioId={current.questionAudioId} t={t} />
           )}
           <button
             className={[
               flipped ? 'study-card flipped' : 'study-card',
-              questionAudioUrl ? 'has-question-audio' : '',
+              current.questionAudioId ? 'has-question-audio' : '',
               swipeFeedback ? `swipe-${swipeFeedback}` : '',
             ].join(' ')}
             style={{

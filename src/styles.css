@@ -710,8 +710,7 @@ audio {
     0 0 42px rgba(203, 63, 47, 0.24);
 }
 
-.study-question-audio {
-  width: 100%;
+.study-audio-prompt {
   flex: 0 0 auto;
   margin-top: 8px;
 }
