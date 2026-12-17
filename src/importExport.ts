@@ -88,7 +88,9 @@ const validateImportBundle = (bundle: ImportBundle): string[] => {
   if (!bundle.deck?.title) issues.push('Deck title is required.');
   if (!Array.isArray(bundle.cards)) issues.push('Cards must be an array.');
   bundle.cards?.forEach((card, index) => {
-    if (!card.questionText && !card.questionImageId) issues.push(`Card ${index + 1}: question text or image is required.`);
+    if (!card.questionText && !card.questionImageId && !card.questionAudioId) {
+      issues.push(`Card ${index + 1}: question text, image or audio is required.`);
+    }
     if (!card.answerText) issues.push(`Card ${index + 1}: answer text is required.`);
   });
   return issues;
@@ -173,6 +175,7 @@ export const applyImport = async (preview: ImportPreview, mode: ImportMode): Pro
           deckId: targetDeckId,
           questionText: item.questionText ?? '',
           questionImageId: item.questionImageId,
+          questionAudioId: item.questionAudioId,
           answerText: sanitizeRichText(item.answerText ?? ''),
           answerAudioId: item.answerAudioId,
           updatedAt: now,
@@ -191,6 +194,7 @@ export const applyImport = async (preview: ImportPreview, mode: ImportMode): Pro
         deckId: targetDeckId,
         questionText: item.questionText ?? '',
         questionImageId: item.questionImageId,
+        questionAudioId: item.questionAudioId,
         answerText: sanitizeRichText(item.answerText ?? ''),
         answerAudioId: item.answerAudioId,
         srs: createInitialSrs(),

@@ -33,6 +33,7 @@ export type Card = {
   deckId: string;
   questionText: string;
   questionImageId?: string;
+  questionAudioId?: string;
   answerText: string;
   answerAudioId?: string;
   order?: number;
@@ -81,6 +82,7 @@ export type ImportCard = {
   id?: string;
   questionText?: string;
   questionImageId?: string;
+  questionAudioId?: string;
   answerText?: string;
   answerAudioId?: string;
 };

@@ -109,21 +109,21 @@ const imageFromClipboard = (event: ReactClipboardEvent): File | undefined => {
 };
 
 const useMediaUrl = (id?: string) => {
-  const [url, setUrl] = useState<string>();
+  const [media, setMedia] = useState<{ id: string; url: string }>();
 
   useEffect(() => {
     let active = true;
     let objectUrl: string | undefined;
 
     if (!id) {
-      setUrl(undefined);
+      setMedia(undefined);
       return undefined;
     }
 
     db.getMediaAsset(id).then((asset) => {
       if (!active || !asset) return;
       objectUrl = URL.createObjectURL(asset.blob);
-      setUrl(objectUrl);
+      setMedia({ id, url: objectUrl });
     });
 
     return () => {
@@ -132,7 +132,7 @@ const useMediaUrl = (id?: string) => {
     };
   }, [id]);
 
-  return url;
+  return media?.id === id ? media?.url : undefined;
 };
 
 export const App = () => {
@@ -405,8 +405,8 @@ const CardMediaBadges = ({ card, t }: { card: Card; t: (key: TranslationKey) => 
     <span className={card.questionImageId ? 'media-badge active' : 'media-badge missing'} title={card.questionImageId ? t('hasImage') : t('noImage')}>
       {card.questionImageId ? <Image size={17} /> : <ImageOff size={17} />}
     </span>
-    <span className={card.answerAudioId ? 'media-badge active' : 'media-badge missing'} title={card.answerAudioId ? t('hasAudio') : t('noAudio')}>
-      {card.answerAudioId ? <Volume2 size={17} /> : <VolumeX size={17} />}
+    <span className={(card.questionAudioId || card.answerAudioId) ? 'media-badge active' : 'media-badge missing'} title={(card.questionAudioId || card.answerAudioId) ? t('hasAudio') : t('noAudio')}>
+      {(card.questionAudioId || card.answerAudioId) ? <Volume2 size={17} /> : <VolumeX size={17} />}
     </span>
   </span>
 );
@@ -521,7 +521,7 @@ const DeckDetail = ({
         {cards.map((card) => (
           <button key={card.id} className="card-row" onClick={() => go({ name: 'cardForm', deckId: deck.id, cardId: card.id })}>
             <span>
-              <strong>{card.questionText || t('questionImage')}</strong>
+              <strong>{card.questionText || t(card.questionAudioId ? 'questionAudio' : 'questionImage')}</strong>
               <small>{stripRichText(card.answerText)}</small>
             </span>
             <span className="card-row-actions">
@@ -656,16 +656,28 @@ const CardForm = ({
   const [questionText, setQuestionText] = useState(card?.questionText ?? '');
   const [answerText, setAnswerText] = useState(card?.answerText ?? '');
   const [questionImage, setQuestionImage] = useState<File>();
+  const [questionAudio, setQuestionAudio] = useState<File>();
   const [answerAudio, setAnswerAudio] = useState<File>();
   const [error, setError] = useState('');
   const imageUrl = useMediaUrl(card?.questionImageId);
+  const questionAudioUrl = useMediaUrl(card?.questionAudioId);
+  const [questionAudioPreview, setQuestionAudioPreview] = useState<string>();
+  useEffect(() => {
+    if (!questionAudio) {
+      setQuestionAudioPreview(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(questionAudio);
+    setQuestionAudioPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [questionAudio]);
   const audioUrl = useMediaUrl(card?.answerAudioId);
 
   if (!deck) return null;
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!questionText.trim() && !questionImage && !card?.questionImageId) {
+    if (!questionText.trim() && !questionImage && !card?.questionImageId && !questionAudio && !card?.questionAudioId) {
       setError(t('validationQuestion'));
       return;
     }
@@ -675,11 +687,18 @@ const CardForm = ({
     }
 
     let questionImageId = card?.questionImageId;
+    let questionAudioId = card?.questionAudioId;
     let answerAudioId = card?.answerAudioId;
 
     if (questionImage) {
       const asset = await fileToAsset(questionImage, 'image');
       questionImageId = asset.id;
+      await db.saveMedia(asset);
+    }
+
+    if (questionAudio) {
+      const asset = await fileToAsset(questionAudio, 'audio');
+      questionAudioId = asset.id;
       await db.saveMedia(asset);
     }
 
@@ -695,6 +714,7 @@ const CardForm = ({
       deckId: deck.id,
       questionText: questionText.trim(),
       questionImageId,
+      questionAudioId,
       answerText: sanitizeRichText(answerText),
       answerAudioId,
       order: card?.order,
@@ -732,6 +752,8 @@ const CardForm = ({
         <label>{t('questionText')}<textarea value={questionText} onChange={(event) => setQuestionText(event.target.value)} rows={3} maxLength={240} /></label>
         <FilePicker label={t('questionImage')} accept="image/*" icon={Image} onChange={setQuestionImage} />
         {(questionImage || imageUrl) && <img className="form-preview" src={questionImage ? URL.createObjectURL(questionImage) : imageUrl} alt="" />}
+        <FilePicker label={t('questionAudio')} accept="audio/*" icon={Volume2} onChange={setQuestionAudio} />
+        {(questionAudioPreview || questionAudioUrl) && <audio controls aria-label={t('questionAudio')} src={questionAudioPreview ?? questionAudioUrl} />}
         <RichTextEditor label={t('answerText')} value={answerText} onChange={setAnswerText} />
         <FilePicker label={t('answerAudio')} accept="audio/*" icon={Volume2} onChange={setAnswerAudio} />
         {(answerAudio || audioUrl) && <audio controls src={answerAudio ? URL.createObjectURL(answerAudio) : audioUrl} />}
@@ -776,6 +798,7 @@ const StudyView = ({
   const lastSwipePointRef = useRef<{ x: number; y: number } | undefined>();
   const current = queue[0];
   const imageUrl = useMediaUrl(current?.questionImageId);
+  const questionAudioUrl = useMediaUrl(current?.questionAudioId);
   const audioUrl = useMediaUrl(current?.answerAudioId);
 
   currentRef.current = current;
@@ -964,9 +987,20 @@ const StudyView = ({
         </div>
       ) : (
         <>
+          {questionAudioUrl && (
+            <audio
+              key={current.id}
+              className="study-question-audio"
+              controls
+              preload="metadata"
+              aria-label={t('questionAudio')}
+              src={questionAudioUrl}
+            />
+          )}
           <button
             className={[
               flipped ? 'study-card flipped' : 'study-card',
+              questionAudioUrl ? 'has-question-audio' : '',
               swipeFeedback ? `swipe-${swipeFeedback}` : '',
             ].join(' ')}
             style={{
